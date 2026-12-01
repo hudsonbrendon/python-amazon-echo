@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.2] - 2026-12-01
+
+### Fixed
+
+- Accents in routine names and phrases: bodies are now serialized by the client,
+  ASCII-escaped, with `Content-Type: application/json; charset=UTF-8`. Home
+  Assistant's shared session serialized `json=` as raw UTF-8 and the routines API
+  read it as Latin-1, storing "gravação" as "gravaÃ§Ã£o".
+
 ## [0.3.4] - 2026-11-16
 
 ### Added

@@ -503,10 +503,20 @@ class AmazonEchoClient:
             request_headers = await self._headers(url, bearer=bearer, app=app)
             request_headers.update(headers or {})
             try:
+                # Serialize here, ASCII-escaped, with an explicit charset:
+                # Home Assistant's shared session serializes json= with
+                # orjson (raw UTF-8) and the routines API reads a charset-less
+                # body as Latin-1 ("gravação" was stored as "gravaÃ§Ã£o").
+                payload = None
+                if json is not None:
+                    payload = jsonlib.dumps(json, ensure_ascii=True)
+                    request_headers.setdefault(
+                        "Content-Type", "application/json; charset=UTF-8"
+                    )
                 async with self.session.request(
                     method,
                     url,
-                    json=json,
+                    data=payload,
                     params=params,
                     headers=request_headers,
                     timeout=_TIMEOUT,

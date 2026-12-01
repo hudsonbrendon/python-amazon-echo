@@ -90,7 +90,14 @@ class FakeSession:
         self.routes.append((method, fragment, list(outcomes) or [None]))
 
     def request(self, method: str, url: str, **kwargs: Any) -> _Context:
-        self.calls.append({"method": method, "url": url, **kwargs})
+        call = {"method": method, "url": url, **kwargs}
+        if "data" in kwargs and "json" not in kwargs:
+            # the client serializes JSON itself (ASCII-escaped); expose it parsed as before
+            import json as _json
+
+            data = kwargs["data"]
+            call["json"] = _json.loads(data) if isinstance(data, str) else None
+        self.calls.append(call)
         matches = [r for r in self.routes if r[0] == method and r[1] in url]
         if not matches:
             raise AssertionError(f"unexpected request: {method} {url}")

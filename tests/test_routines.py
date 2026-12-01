@@ -126,3 +126,23 @@ async def test_delete_routine(client, session):
     session.add("DELETE", f"/api/behaviors/automations/{ROUTINE_ID}", None)
     await client.delete_routine(ROUTINE_ID)
     assert session.calls[-1]["method"] == "DELETE"
+
+
+async def test_routine_text_is_sent_ascii_escaped_with_charset(client, session):
+    """Home Assistant's session serializes json= as raw UTF-8 and the routines API reads
+    a charset-less body as Latin-1 ("gravação" became "gravaÃ§Ã£o")."""
+    session.add(
+        "GET", "/api/users/me", {"id": "A0TESTCUSTOMER1", "marketPlaceId": "MKT"}
+    )
+    session.add(
+        "POST", "/api/behaviors/automations", {**EXISTING, "name": "Iniciar gravação"}
+    )
+    await client.create_routine(
+        "Iniciar gravação", [speak_action("ok")], phrases=["iniciar gravação"]
+    )
+    call = session.calls[-1]
+    assert call["data"].isascii() and "\\u00e7" in call["data"]
+    assert call["headers"]["Content-Type"] == "application/json; charset=UTF-8"
+    assert call["json"]["name"] == "Iniciar gravação"
+    payload = json.loads(json.loads(call["json"]["triggerJson"])["payload"])
+    assert payload["utterances"] == ["iniciar gravação"]
