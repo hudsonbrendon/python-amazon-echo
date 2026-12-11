@@ -2008,19 +2008,45 @@ class AmazonEchoClient:
         ]
 
     async def get_list_items(self, list_id: str) -> list[ListItem]:
-        """Return the items of a list (first 100)."""
-        data = await self._lists(
-            "POST", f"/{list_id}/items/fetch", params={"limit": "100"}
-        )
-        return [
-            ListItem(
-                id=item["itemId"],
-                name=item.get("itemName") or "",
-                completed=item.get("itemStatus") == "COMPLETE",
-                version=int(item.get("version") or 1),
+        """Return all items in a list, in the order Amazon first returned them."""
+        items: dict[str, ListItem] = {}
+        seen_tokens: set[str] = set()
+        token: str | None = None
+        while True:
+            page = await self._lists(
+                "POST",
+                f"/{list_id}/items/fetch",
+                params={"limit": "100"},
+                json={"nextToken": token} if token is not None else None,
             )
-            for item in (data or {}).get("itemInfoList") or []
-        ]
+            if page is None and token is None:
+                return []
+            if not isinstance(page, dict):
+                raise AmazonEchoResponseError(body="Invalid Alexa list page")
+            next_token = page.get("nextToken")
+            records = page.get("itemInfoList")
+            if records is None and token is None and next_token in (None, ""):
+                return []
+            if not isinstance(records, list):
+                raise AmazonEchoResponseError(body="Missing items in Alexa list page")
+            for record in records:
+                item = ListItem(
+                    id=record["itemId"],
+                    name=record.get("itemName") or "",
+                    completed=record.get("itemStatus") == "COMPLETE",
+                    version=int(record.get("version") or 1),
+                )
+                previous = items.get(item.id)
+                if previous is None or item.version >= previous.version:
+                    items[item.id] = item
+            if next_token is None or next_token == "":
+                return list(items.values())
+            if not isinstance(next_token, str) or next_token in seen_tokens:
+                raise AmazonEchoResponseError(
+                    body="Invalid Alexa list continuation token"
+                )
+            seen_tokens.add(next_token)
+            token = next_token
 
     async def add_list_item(self, list_id: str, name: str) -> None:
         """Add an item to a list."""

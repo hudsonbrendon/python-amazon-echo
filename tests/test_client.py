@@ -1501,6 +1501,72 @@ async def test_list_items(client, session):
     assert session.calls[-1]["params"] == {"version": "1"}
 
 
+async def test_complete_unchecked_item_beyond_first_list_page(client, session):
+    first_page = {
+        "itemInfoList": [
+            {"itemId": f"i{index}", "itemStatus": "COMPLETE"} for index in range(100)
+        ],
+        "nextToken": "opaque-page-2+/=",
+    }
+    target = {
+        "itemId": "i100",
+        "itemName": "pagination test item",
+        "itemStatus": "ACTIVE",
+        "version": 4,
+    }
+    path = f"{LISTS}/list-shop/items"
+    session.add(
+        "POST",
+        f"{path}/fetch",
+        first_page,
+        {"itemInfoList": [first_page["itemInfoList"][-1], target]},
+        first_page,
+        {"itemInfoList": [{**target, "itemStatus": "COMPLETE", "version": 5}]},
+    )
+    session.add("PUT", f"{path}/i100", None)
+
+    items = await client.get_list_items("list-shop")
+    assert len(items) == 101
+    assert [item.id for item in items if not item.completed] == ["i100"]
+    await client.update_list_item("list-shop", items[100], completed=True)
+    updated = await client.get_list_items("list-shop")
+    assert updated[100] == ListItem(
+        id="i100", name="pagination test item", completed=True, version=5
+    )
+
+    pages = session.sent(f"{path}/fetch", "POST")
+    assert [page["json"] for page in pages] == [
+        {},
+        {"nextToken": "opaque-page-2+/="},
+        {},
+        {"nextToken": "opaque-page-2+/="},
+    ]
+    (write,) = session.sent(f"{path}/i100", "PUT")
+    assert write["params"] == {"version": "4"}
+    assert write["json"]["itemAttributesToUpdate"] == [
+        {"type": "itemStatus", "value": "COMPLETE"}
+    ]
+
+
+@pytest.mark.parametrize(
+    ("second_page", "message"),
+    [
+        ({"itemInfoList": [], "nextToken": "page-2"}, "continuation token"),
+        ({"itemInfoList": [], "nextToken": 22}, "continuation token"),
+        ({}, "Missing items"),
+    ],
+)
+async def test_list_pagination_rejects_incomplete_results(
+    client, session, second_page, message
+):
+    path = f"{LISTS}/list-shop/items/fetch"
+    session.add("POST", path, {"itemInfoList": [], "nextToken": "page-2"}, second_page)
+
+    with pytest.raises(AmazonEchoResponseError, match=message):
+        await client.get_list_items("list-shop")
+    assert len(session.sent(path, "POST")) == 2
+
+
 # ---------------------------------------------- history / escape hatch
 
 PRIVACY_PAGE = (
