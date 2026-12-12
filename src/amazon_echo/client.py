@@ -2030,11 +2030,27 @@ class AmazonEchoClient:
             if not isinstance(records, list):
                 raise AmazonEchoResponseError(body="Missing items in Alexa list page")
             for record in records:
+                if not isinstance(record, dict):
+                    raise AmazonEchoResponseError(body="Invalid Alexa list item")
+                item_id = record.get("itemId")
+                name = record.get("itemName") or ""
+                if (
+                    not isinstance(item_id, str)
+                    or not item_id
+                    or not isinstance(name, str)
+                ):
+                    raise AmazonEchoResponseError(body="Invalid Alexa list item")
+                try:
+                    version = int(record.get("version") or 1)
+                except (TypeError, ValueError, OverflowError) as error:
+                    raise AmazonEchoResponseError(
+                        body="Invalid Alexa list item version"
+                    ) from error
                 item = ListItem(
-                    id=record["itemId"],
-                    name=record.get("itemName") or "",
+                    id=item_id,
+                    name=name,
                     completed=record.get("itemStatus") == "COMPLETE",
-                    version=int(record.get("version") or 1),
+                    version=version,
                 )
                 previous = items.get(item.id)
                 if previous is None or item.version >= previous.version:

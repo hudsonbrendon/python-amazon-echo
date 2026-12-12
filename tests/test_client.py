@@ -1554,6 +1554,9 @@ async def test_complete_unchecked_item_beyond_first_list_page(client, session):
         ({"itemInfoList": [], "nextToken": "page-2"}, "continuation token"),
         ({"itemInfoList": [], "nextToken": 22}, "continuation token"),
         ({}, "Missing items"),
+        ({"itemInfoList": [None]}, "Invalid Alexa list item"),
+        ({"itemInfoList": [{}]}, "Invalid Alexa list item"),
+        ({"itemInfoList": [{"itemId": "i100", "version": "invalid"}]}, "item version"),
     ],
 )
 async def test_list_pagination_rejects_incomplete_results(
